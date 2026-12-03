@@ -44,10 +44,12 @@ const workAlias = await client.createAlias({
   destination_email: "work@mycompany.com", // must be verified on your account
 });
 
-// Send email from an alias
+// Reply from an alias on your own custom domain (Premium) to someone who has
+// already emailed it. listAliasContacts() returns the allowed recipients.
+const [contact] = await client.listAliasContacts(alias.id);
 await client.sendEmail({
   alias_id: alias.id,
-  to_email: "recipient@example.com",
+  to_email: contact.email,
   subject: "Hello",
   body: "Sent from my alias.",
 });
@@ -121,6 +123,47 @@ const client = new Client({
 | `getDashboardStats()` | `GET /api/analytics/dashboard` |
 | `listLogs(page, perPage)` | `GET /api/analytics/logs` |
 | `listExposureEvents(page, perPage)` | `GET /api/analytics/exposure` |
+| `listDeletedAliases()` | `GET /api/aliases/deleted` |
+| `restoreAlias(deletedId)` | `POST /api/aliases/deleted/{id}/restore` |
+| `deleteAliasForever(deletedId)` | `DELETE /api/aliases/deleted/{id}` |
+| `importAliases({content, default_destination?, dry_run?})` | `POST /api/aliases/import` |
+| `listAliasContacts(aliasId, {q?, limit?})` | `GET /api/aliases/{id}/contacts` |
+| `listDomainPrefixes(domainId)` | `GET /api/domains/{id}/prefixes` |
+| `addDomainPrefix(domainId, {prefix, destination_email?, extra_destinations?})` | `POST /api/domains/{id}/prefixes` |
+| `updateDomainPrefix(domainId, prefixId, patch)` | `PATCH /api/domains/{id}/prefixes/{prefix_id}` |
+| `deleteDomainPrefix(domainId, prefixId)` | `DELETE /api/domains/{id}/prefixes/{prefix_id}` |
+| `listSenderFilters()` | `GET /api/sender-filters` |
+| `addSenderFilter({pattern, list_type, alias_id?})` | `POST /api/sender-filters` |
+| `deleteSenderFilter(filterId)` | `DELETE /api/sender-filters/{id}` |
+| `listRules()` | `GET /api/rules` |
+| `createRule(rule)` | `POST /api/rules` |
+| `updateRule(ruleId, patch)` | `PATCH /api/rules/{id}` |
+| `deleteRule(ruleId)` | `DELETE /api/rules/{id}` |
+| `reorderRules(ruleIds)` | `POST /api/rules/reorder` |
+| `rotateRuleSecret(ruleId)` | `POST /api/rules/{id}/rotate-secret` |
+| `testRuleWebhook(ruleId)` | `POST /api/rules/{id}/test-webhook` |
+| `getLog(logId)` | `GET /api/analytics/logs/{id}` |
+| `releaseHeldEmail(logId)` | `POST /api/analytics/logs/{id}/release` |
+| `resendFailedEmail(logId)` | `POST /api/analytics/logs/{id}/resend` |
+| `deleteLog(logId)` | `DELETE /api/analytics/logs/{id}` |
+| `deleteLogs(logIds)` | `POST /api/analytics/logs/delete-bulk` |
+
+## Verifying rule webhooks
+
+Mail rules can POST a signed JSON summary (never the email body) to your https URL. Check the signature with the rule's `webhook_secret` and the **raw** request body:
+
+```ts
+import { verifyWebhookSignature } from "emailalias";
+
+const ok = await verifyWebhookSignature(
+  RULE_WEBHOOK_SECRET,
+  req.headers["x-emailalias-timestamp"],
+  rawBody, // string or bytes, before JSON parsing
+  req.headers["x-emailalias-signature"]
+);
+```
+
+Timestamps older than 5 minutes are rejected by default (pass `null` as the last argument to turn that off).
 
 Full API reference: <https://emailalias.io/documentation>
 

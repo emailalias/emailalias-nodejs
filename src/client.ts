@@ -6,18 +6,29 @@ import {
 } from "./errors";
 import type {
   Alias,
+  AliasContact,
   AvailableDomain,
   CatchAllDisableResult,
   ClientOptions,
   CreateAliasOptions,
   DashboardStats,
+  DeletedAlias,
   Destination,
   Domain,
+  DomainPrefix,
   EmailLog,
+  EmailLogDetail,
   ExposureEvent,
+  ImportAliasesOptions,
+  ImportAliasesResult,
   PaginatedResponse,
+  Rule,
+  RuleInput,
   SendEmailResponse,
+  SenderFilter,
+  SenderFilterList,
   UpdateAliasOptions,
+  WebhookTestResult,
 } from "./types";
 
 const DEFAULT_BASE_URL = "https://emailalias.io";
@@ -130,6 +141,7 @@ export class Client {
     });
   }
 
+  /** Delete an alias. It stays in Recently deleted for 30 days (see restoreAlias). */
   deleteAlias(aliasId: string): Promise<void> {
     return this.request("DELETE", `/api/aliases/${aliasId}`);
   }
@@ -159,6 +171,11 @@ export class Client {
   }
 
   // ── Send email ────────────────────────────────────────────────────────
+  /**
+   * Send from an alias on your own custom domain to someone who has already
+   * emailed that alias (see listAliasContacts). Needs Premium paid for at
+   * least 3 days; new accounts start at 10 emails a day.
+   */
   sendEmail(params: {
     alias_id: string;
     to_email: string;
@@ -240,5 +257,141 @@ export class Client {
       "GET",
       `/api/analytics/exposure?page=${page}&per_page=${perPage}`
     );
+  }
+
+  // ── Recently deleted aliases, import, contacts ─────────────────────────
+  /** Recently deleted aliases that can still be restored (30 days). */
+  listDeletedAliases(): Promise<DeletedAlias[]> {
+    return this.request("GET", "/api/aliases/deleted");
+  }
+
+  /** Restore a recently deleted alias with its original address and settings. */
+  restoreAlias(deletedId: string): Promise<Alias> {
+    return this.request("POST", `/api/aliases/deleted/${deletedId}/restore`);
+  }
+
+  /** Delete a recently deleted alias for good, releasing the address now. */
+  async deleteAliasForever(deletedId: string): Promise<void> {
+    await this.request("DELETE", `/api/aliases/deleted/${deletedId}`);
+  }
+
+  /**
+   * Import aliases on your own verified custom domains (Premium) from CSV or
+   * JSON text. dry_run defaults to true (preview only); up to 500 rows per
+   * import and 5 imports a day.
+   */
+  importAliases(opts: ImportAliasesOptions): Promise<ImportAliasesResult> {
+    return this.request("POST", "/api/aliases/import", {
+      dry_run: true,
+      ...opts,
+    });
+  }
+
+  /** Addresses this alias can send to (people whose mail to it was forwarded). */
+  listAliasContacts(
+    aliasId: string,
+    opts: { q?: string; limit?: number } = {}
+  ): Promise<AliasContact[]> {
+    const params = new URLSearchParams({ limit: String(opts.limit ?? 20) });
+    if (opts.q) params.set("q", opts.q);
+    return this.request("GET", `/api/aliases/${aliasId}/contacts?${params}`);
+  }
+
+  // ── Prefix rules (Premium, verified custom domains) ────────────────────
+  listDomainPrefixes(domainId: string): Promise<DomainPrefix[]> {
+    return this.request("GET", `/api/domains/${domainId}/prefixes`);
+  }
+
+  /** Mail to prefix/anything@domain creates an alias on its first email. */
+  addDomainPrefix(
+    domainId: string,
+    params: { prefix: string; destination_email?: string; extra_destinations?: string[] }
+  ): Promise<DomainPrefix> {
+    return this.request("POST", `/api/domains/${domainId}/prefixes`, params);
+  }
+
+  updateDomainPrefix(
+    domainId: string,
+    prefixId: string,
+    patch: { destination_email?: string; extra_destinations?: string[]; active?: boolean }
+  ): Promise<DomainPrefix> {
+    return this.request("PATCH", `/api/domains/${domainId}/prefixes/${prefixId}`, patch);
+  }
+
+  async deleteDomainPrefix(domainId: string, prefixId: string): Promise<void> {
+    await this.request("DELETE", `/api/domains/${domainId}/prefixes/${prefixId}`);
+  }
+
+  // ── Sender filters (Premium) ───────────────────────────────────────────
+  listSenderFilters(): Promise<SenderFilterList> {
+    return this.request("GET", "/api/sender-filters");
+  }
+
+  /** Allow or block an address or domain; alias_id limits a block to one alias. */
+  addSenderFilter(params: {
+    pattern: string;
+    list_type: "allow" | "block";
+    alias_id?: string;
+  }): Promise<SenderFilter> {
+    return this.request("POST", "/api/sender-filters", params);
+  }
+
+  async deleteSenderFilter(filterId: string): Promise<void> {
+    await this.request("DELETE", `/api/sender-filters/${filterId}`);
+  }
+
+  // ── Mail rules and webhooks (Premium) ──────────────────────────────────
+  listRules(): Promise<Rule[]> {
+    return this.request("GET", "/api/rules");
+  }
+
+  /** Verify rule webhooks with verifyWebhookSignature() in your receiver. */
+  createRule(rule: RuleInput): Promise<Rule> {
+    return this.request("POST", "/api/rules", rule);
+  }
+
+  updateRule(ruleId: string, patch: Partial<RuleInput>): Promise<Rule> {
+    return this.request("PATCH", `/api/rules/${ruleId}`, patch);
+  }
+
+  async deleteRule(ruleId: string): Promise<void> {
+    await this.request("DELETE", `/api/rules/${ruleId}`);
+  }
+
+  /** Set the order rules run in; pass every rule id exactly once. */
+  reorderRules(ruleIds: string[]): Promise<Rule[]> {
+    return this.request("POST", "/api/rules/reorder", { ids: ruleIds });
+  }
+
+  rotateRuleSecret(ruleId: string): Promise<Rule> {
+    return this.request("POST", `/api/rules/${ruleId}/rotate-secret`);
+  }
+
+  testRuleWebhook(ruleId: string): Promise<WebhookTestResult> {
+    return this.request("POST", `/api/rules/${ruleId}/test-webhook`);
+  }
+
+  // ── Log actions ────────────────────────────────────────────────────────
+  getLog(logId: string): Promise<EmailLogDetail> {
+    return this.request("GET", `/api/analytics/logs/${logId}`);
+  }
+
+  /** Deliver an email blocked as spam that is still held (15 days). */
+  releaseHeldEmail(logId: string): Promise<{ released: boolean }> {
+    return this.request("POST", `/api/analytics/logs/${logId}/release`);
+  }
+
+  /** Resend a failed forward from its kept copy ("Keep a copy" must be on). */
+  resendFailedEmail(logId: string): Promise<{ resent: boolean }> {
+    return this.request("POST", `/api/analytics/logs/${logId}/resend`);
+  }
+
+  async deleteLog(logId: string): Promise<void> {
+    await this.request("DELETE", `/api/analytics/logs/${logId}`);
+  }
+
+  /** Delete up to 500 log entries. */
+  deleteLogs(logIds: string[]): Promise<{ deleted: number }> {
+    return this.request("POST", "/api/analytics/logs/delete-bulk", { ids: logIds });
   }
 }

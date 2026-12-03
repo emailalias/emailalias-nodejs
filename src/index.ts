@@ -1,4 +1,5 @@
 export { Client } from "./client";
+export { verifyWebhookSignature } from "./webhooks";
 export {
   EmailAliasError,
   AuthenticationError,
@@ -7,17 +8,30 @@ export {
 } from "./errors";
 export type {
   Alias,
+  AliasContact,
   AvailableDomain,
   CatchAllDisableResult,
   ClientOptions,
   CreateAliasOptions,
   DashboardStats,
+  DeletedAlias,
   Destination,
   DnsRecord,
   Domain,
+  DomainPrefix,
   EmailLog,
+  EmailLogDetail,
   ExposureEvent,
+  ImportAliasesOptions,
+  ImportAliasesResult,
   PaginatedResponse,
+  Rule,
+  RuleAction,
+  RuleCondition,
+  RuleInput,
   SendEmailResponse,
+  SenderFilter,
+  SenderFilterList,
   UpdateAliasOptions,
+  WebhookTestResult,
 } from "./types";
