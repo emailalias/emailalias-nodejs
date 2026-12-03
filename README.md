@@ -74,7 +74,8 @@ try {
   if (err instanceof AuthenticationError) {
     // Invalid key, or account no longer Premium
   } else if (err instanceof RateLimitError) {
-    // Respect X-RateLimit-Reset and retry
+    // Too many requests (60 a minute per API key): wait for the Retry-After
+    // header (seconds) when present, then retry
   } else if (err instanceof EmailAliasError) {
     console.error(err.status, err.message);
   }
